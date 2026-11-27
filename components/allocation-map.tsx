@@ -13,7 +13,7 @@ import { layoutPortfolio, type MapCell } from "@/lib/treemap";
 
 function pairLabel(cell: MapCell) {
   const current =
-    cell.globalShare == null ? "—" : formatPercent(cell.globalShare);
+    cell.classShare == null ? "—" : formatPercent(cell.classShare);
   if (cell.targetPercentage == null) return current;
   return `${current} | ${formatTarget(cell.targetPercentage)}`;
 }

@@ -1,14 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AllocationMap } from "@/components/allocation-map";
 import { HoldingsTable } from "@/components/holdings-table";
+import { TargetEditor } from "@/components/target-editor";
 import { formatBrl, formatRate, formatUsd, type MoneyCurrency } from "@/lib/format";
-import {
-  buildPortfolio,
-  type AllocationInput,
-  type Portfolio,
-} from "@/lib/portfolio";
+import { buildPortfolio, type AllocationInput } from "@/lib/portfolio";
 
 const NAV = [
   { label: "Overview", current: false },
@@ -29,8 +26,13 @@ export function AllocationDashboard({
   initialError?: string | null;
   pending?: boolean;
 }) {
-  const [portfolio, setPortfolio] = useState<Portfolio>(() =>
-    buildPortfolio(allocation, initialUsdBrlRate ?? 0, initialQuotes),
+  const [allocationDraft, setAllocationDraft] = useState(allocation);
+  const [savedAllocation, setSavedAllocation] = useState(allocation);
+  const [quotes, setQuotes] = useState(initialQuotes);
+  const [usdBrlRate, setUsdBrlRate] = useState(initialUsdBrlRate ?? 0);
+  const portfolio = useMemo(
+    () => buildPortfolio(allocationDraft, usdBrlRate, quotes),
+    [allocationDraft, usdBrlRate, quotes],
   );
   const [refreshing, setRefreshing] = useState(pending);
   const [error, setError] = useState<string | null>(initialError);
@@ -51,7 +53,8 @@ export function AllocationDashboard({
       if (!response.ok || !body.quotes || typeof body.usdBrlRate !== "number") {
         throw new Error(body.error ?? "Não foi possível atualizar as cotações.");
       }
-      setPortfolio(buildPortfolio(allocation, body.usdBrlRate, body.quotes));
+      setQuotes(body.quotes);
+      setUsdBrlRate(body.usdBrlRate);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Falha ao atualizar.");
     } finally {
@@ -187,7 +190,7 @@ export function AllocationDashboard({
               showValues={showValues}
             />
           </section>
-        ) : (
+        ) : view === "table" ? (
           <HoldingsTable
             nodes={portfolio.nodes}
             totalBrl={portfolio.totalBrl}
@@ -195,6 +198,13 @@ export function AllocationDashboard({
             currency={currency}
             showValues={showValues}
             assetCount={portfolio.assetCount}
+          />
+        ) : (
+          <TargetEditor
+            allocation={allocationDraft}
+            savedAllocation={savedAllocation}
+            onChange={setAllocationDraft}
+            onSaved={setSavedAllocation}
           />
         )}
       </main>
@@ -204,11 +214,12 @@ export function AllocationDashboard({
 
 const HIDDEN_VALUE = "••••";
 
-type ViewMode = "map" | "table";
+type ViewMode = "map" | "table" | "targets";
 
 const VIEW_OPTIONS = [
   { value: "map", label: "Mapa" },
   { value: "table", label: "Tabela" },
+  { value: "targets", label: "Metas" },
 ] as const;
 
 function SegmentedSwitch<T extends string>({

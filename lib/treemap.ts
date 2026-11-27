@@ -13,7 +13,7 @@ export type MapCell = {
   name: string;
   depth: number;
   fill: string;
-  globalShare: number | null;
+  classShare: number | null;
   targetPercentage: number | null;
   valueBrl: number | null;
   quantity: number | null;
@@ -195,7 +195,7 @@ function toCell(
     name: node.name,
     depth,
     fill: node.color,
-    globalShare: node.holdingGlobalPercentage,
+    classShare: node.holdingClassPercentage,
     targetPercentage: node.targetPercentage,
     valueBrl: node.valueBrl,
     quantity: node.quantity,
