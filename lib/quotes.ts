@@ -22,7 +22,13 @@ export function listedCodes(allocation: AllocationInput): string[] {
   return codes;
 }
 
-async function fetchPrice(symbol: string) {
+type PriceQuote = {
+  price: number;
+  /** Change since the previous close, in percent. Null when unknown. */
+  change: number | null;
+};
+
+async function fetchPrice(symbol: string): Promise<PriceQuote> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
   const response = await fetch(url, {
     cache: "no-store",
@@ -32,27 +38,56 @@ async function fetchPrice(symbol: string) {
     throw new Error(`${symbol}: HTTP ${response.status}`);
   }
   const payload = (await response.json()) as {
-    chart?: { result?: Array<{ meta?: { regularMarketPrice?: number } }> };
+    chart?: {
+      result?: Array<{
+        meta?: { regularMarketPrice?: number; chartPreviousClose?: number };
+      }>;
+    };
   };
-  const price = payload.chart?.result?.[0]?.meta?.regularMarketPrice;
+  const meta = payload.chart?.result?.[0]?.meta;
+  const price = meta?.regularMarketPrice;
   if (typeof price !== "number") {
     throw new Error(`${symbol}: sem cotação`);
   }
-  return price;
+  const previous = meta?.chartPreviousClose;
+  const change =
+    typeof previous === "number" && previous > 0
+      ? Math.round(((price - previous) / previous) * 10000) / 100
+      : null;
+  return { price, change };
 }
 
-export async function fetchMarketQuotes(codes: string[]) {
-  const entries = await Promise.all(
-    codes.map(async (code) => {
-      const price = await fetchPrice(yahooSymbol(code));
-      return [code, Math.round(price * 100) / 100] as const;
-    }),
-  );
-  return Object.fromEntries(entries);
-}
+export type MarketData = {
+  quotes: Record<string, number>;
+  /** Daily change in percent, keyed like `quotes`. Missing when unknown. */
+  changes: Record<string, number>;
+  /** Reais per one US dollar. */
+  usdBrlRate: number;
+  usdBrlChange: number | null;
+};
 
-/** Reais per one US dollar. */
-export async function fetchUsdBrlRate() {
-  const price = await fetchPrice("USDBRL=X");
-  return Math.round(price * 10000) / 10000;
+export async function fetchMarketData(codes: string[]): Promise<MarketData> {
+  const [entries, usdBrl] = await Promise.all([
+    Promise.all(
+      codes.map(async (code) => {
+        const quote = await fetchPrice(yahooSymbol(code));
+        return [code, quote] as const;
+      }),
+    ),
+    fetchPrice("USDBRL=X"),
+  ]);
+
+  const quotes: Record<string, number> = {};
+  const changes: Record<string, number> = {};
+  for (const [code, quote] of entries) {
+    quotes[code] = Math.round(quote.price * 100) / 100;
+    if (quote.change != null) changes[code] = quote.change;
+  }
+
+  return {
+    quotes,
+    changes,
+    usdBrlRate: Math.round(usdBrl.price * 10000) / 10000,
+    usdBrlChange: usdBrl.change,
+  };
 }

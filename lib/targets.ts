@@ -1,20 +1,37 @@
-import type { AllocationInput, AssetInput, ClassInput } from "@/lib/portfolio";
+import type {
+  AllocationInput,
+  AssetInput,
+  ClassInput,
+  PortfolioNode,
+} from "@/lib/portfolio";
 
-export type TargetChild = {
+/** One row of the Metas tree: a class or an asset with its target and current share. */
+export type TargetRow = {
+  /** Unique within the tree: the index path, with `a<n>` for assets. */
+  id: string;
+  /** Index path of the class that holds this row. Empty for top-level classes. */
+  groupPath: number[];
   index: number;
-  label: string;
   kind: "class" | "asset";
+  label: string;
+  depth: number;
+  /** Target as a share of the parent class, 0–100. */
   targetPercentage: number | null;
+  /** Target as a share of the whole portfolio, multiplying down the tree. */
+  globalTarget: number | null;
+  /** Current share of the parent class, 0–100. */
+  currentClassShare: number | null;
+  /** Sum of the children's targets. Null for assets and empty classes. */
+  childrenTotal: number | null;
+  childrenFull: boolean;
+  children: TargetRow[];
 };
 
-export type TargetGroup = {
-  /** Indexes from the root classes down to this group. Empty for the portfolio. */
-  indexPath: number[];
-  title: string;
-  depth: number;
+export type TargetTree = {
+  rows: TargetRow[];
+  /** Sum of the top-level targets. */
   total: number;
   full: boolean;
-  children: TargetChild[];
 };
 
 const FULL_TOLERANCE = 0.001;
@@ -23,25 +40,99 @@ export function isTargetFull(total: number) {
   return Math.abs(total - 100) < FULL_TOLERANCE;
 }
 
-export function targetGroups(allocation: AllocationInput): TargetGroup[] {
-  const groups: TargetGroup[] = [];
-  groups.push(
-    group(
-      [],
-      "Carteira",
-      0,
-      allocation.classes.map((item, index) => ({
-        index,
-        label: item.name,
-        kind: "class",
-        targetPercentage: item.targetPercentage,
-      })),
-    ),
+function round2(value: number) {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Targets arranged as a tree, joined with current shares from `nodes` (the
+ * portfolio built from the same allocation, so both share one structure).
+ */
+export function targetTree(allocation: AllocationInput, nodes: PortfolioNode[]): TargetTree {
+  const rows = allocation.classes.map((item, index) =>
+    classRow(item, [], index, 0, nodes[index], 1),
   );
-  allocation.classes.forEach((assetClass, index) => {
-    collectClass(assetClass, [index], 1, groups);
-  });
-  return groups;
+  const total = round2(rows.reduce((sum, row) => sum + (row.targetPercentage ?? 0), 0));
+  return { rows, total, full: isTargetFull(total) };
+}
+
+function classRow(
+  item: ClassInput,
+  groupPath: number[],
+  index: number,
+  depth: number,
+  node: PortfolioNode | undefined,
+  parentGlobal: number,
+): TargetRow {
+  const path = [...groupPath, index];
+  const global = (parentGlobal * item.targetPercentage) / 100;
+  const children: TargetRow[] = item.classes
+    ? item.classes.map((child, i) =>
+        classRow(child, path, i, depth + 1, node?.children[i], global),
+      )
+    : (item.assets ?? []).map((asset, i) =>
+        assetRow(asset, path, i, depth + 1, node?.children[i], global),
+      );
+  const total = round2(children.reduce((sum, row) => sum + (row.targetPercentage ?? 0), 0));
+  return {
+    id: path.join("."),
+    groupPath,
+    index,
+    kind: "class",
+    label: item.name,
+    depth,
+    targetPercentage: item.targetPercentage,
+    globalTarget: round2(global * 100),
+    currentClassShare: node?.holdingClassPercentage ?? null,
+    childrenTotal: children.length > 0 ? total : null,
+    childrenFull: children.length > 0 && isTargetFull(total),
+    children,
+  };
+}
+
+function assetRow(
+  asset: AssetInput,
+  groupPath: number[],
+  index: number,
+  depth: number,
+  node: PortfolioNode | undefined,
+  parentGlobal: number,
+): TargetRow {
+  return {
+    id: `${groupPath.join(".")}.a${index}`,
+    groupPath,
+    index,
+    kind: "asset",
+    label: asset.code,
+    depth,
+    targetPercentage: asset.targetPercentage ?? null,
+    globalTarget:
+      asset.targetPercentage == null ? null : round2(parentGlobal * asset.targetPercentage),
+    currentClassShare: node?.holdingClassPercentage ?? null,
+    childrenTotal: null,
+    childrenFull: false,
+    children: [],
+  };
+}
+
+/** Rows that have children to expand or collapse. */
+export function expandableIds(rows: TargetRow[]): string[] {
+  return rows.flatMap((row) =>
+    row.children.length > 0 ? [row.id, ...expandableIds(row.children)] : [],
+  );
+}
+
+/** Groups (the portfolio and each class with children) whose targets don't add up to 100%. */
+export function countIncomplete(tree: TargetTree): number {
+  const count = (rows: TargetRow[]): number =>
+    rows.reduce(
+      (sum, row) =>
+        sum +
+        (row.childrenTotal != null && !row.childrenFull ? 1 : 0) +
+        count(row.children),
+      0,
+    );
+  return (tree.full ? 0 : 1) + count(tree.rows);
 }
 
 export function setTargetPercentage(
@@ -55,49 +146,6 @@ export function setTargetPercentage(
     ...allocation,
     classes: updateClasses(allocation.classes, indexPath, childIndex, kind, targetPercentage),
   };
-}
-
-function group(
-  indexPath: number[],
-  title: string,
-  depth: number,
-  children: TargetChild[],
-): TargetGroup {
-  const total = children.reduce((sum, child) => sum + (child.targetPercentage ?? 0), 0);
-  return {
-    indexPath,
-    title,
-    depth,
-    total: Math.round(total * 100) / 100,
-    full: isTargetFull(total),
-    children,
-  };
-}
-
-function collectClass(
-  assetClass: ClassInput,
-  indexPath: number[],
-  depth: number,
-  groups: TargetGroup[],
-) {
-  const children: TargetChild[] = assetClass.classes
-    ? assetClass.classes.map((item, index) => ({
-        index,
-        label: item.name,
-        kind: "class" as const,
-        targetPercentage: item.targetPercentage,
-      }))
-    : (assetClass.assets ?? []).map((item, index) => ({
-        index,
-        label: item.code,
-        kind: "asset" as const,
-        targetPercentage: item.targetPercentage ?? null,
-      }));
-  if (children.length === 0) return;
-  groups.push(group(indexPath, assetClass.name, depth, children));
-  assetClass.classes?.forEach((child, index) => {
-    collectClass(child, [...indexPath, index], depth + 1, groups);
-  });
 }
 
 function withTarget<T extends { targetPercentage?: number }>(

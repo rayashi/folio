@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { AllocationDashboard } from "@/components/allocation-dashboard";
 import { assetAllocation } from "@/app/config";
-import { fetchMarketQuotes, fetchUsdBrlRate, listedCodes } from "@/lib/quotes";
+import { fetchMarketData, listedCodes, type MarketData } from "@/lib/quotes";
 
 export default function Home() {
   return (
@@ -10,7 +10,9 @@ export default function Home() {
         <AllocationDashboard
           allocation={assetAllocation}
           initialUsdBrlRate={null}
+          initialUsdBrlChange={null}
           initialQuotes={{}}
+          initialChanges={{}}
           pending
         />
       }
@@ -21,14 +23,10 @@ export default function Home() {
 }
 
 async function QuotedAllocation() {
-  let quotes: Record<string, number> = {};
-  let usdBrlRate: number | null = null;
+  let market: MarketData | null = null;
   let error: string | null = null;
   try {
-    [quotes, usdBrlRate] = await Promise.all([
-      fetchMarketQuotes(listedCodes(assetAllocation)),
-      fetchUsdBrlRate(),
-    ]);
+    market = await fetchMarketData(listedCodes(assetAllocation));
   } catch (caught) {
     error = caught instanceof Error ? caught.message : "Falha ao buscar cotações.";
   }
@@ -36,8 +34,10 @@ async function QuotedAllocation() {
   return (
     <AllocationDashboard
       allocation={assetAllocation}
-      initialUsdBrlRate={usdBrlRate}
-      initialQuotes={quotes}
+      initialUsdBrlRate={market?.usdBrlRate ?? null}
+      initialUsdBrlChange={market?.usdBrlChange ?? null}
+      initialQuotes={market?.quotes ?? {}}
+      initialChanges={market?.changes ?? {}}
       initialError={error}
     />
   );

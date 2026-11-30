@@ -51,22 +51,22 @@ export type Portfolio = {
 };
 
 const CLASS_COLORS: Record<string, string> = {
-  Internacional: "#ebefe5",
-  "Internacional/Stocks": "#dde8e9",
-  "Internacional/Stocks/ETFs de Stocks": "#ccdee8",
-  "Internacional/Stocks/Stocks Picking": "#d7d2e7",
-  "Internacional/REITs": "#e2ead2",
-  "Internacional/REITs/REITs ETFs": "#d7e3be",
-  "Internacional/REITs/REITs": "#c9dccb",
-  Nacional: "#efe6d5",
-  "Nacional/Ações": "#e8d8b8",
-  "Nacional/Renda Fixa": "#cadde2",
-  "Nacional/Fundos Imobiliários": "#ecddad",
-  "Nacional/Liquido": "#e4d4d1",
+  Internacional: "var(--map-internacional)",
+  "Internacional/Stocks": "var(--map-stocks)",
+  "Internacional/Stocks/ETFs de Stocks": "var(--map-stocks-etfs)",
+  "Internacional/Stocks/Stocks Picking": "var(--map-stocks-picking)",
+  "Internacional/REITs": "var(--map-reits-group)",
+  "Internacional/REITs/REITs ETFs": "var(--map-reits-etfs)",
+  "Internacional/REITs/REITs": "var(--map-reits)",
+  Nacional: "var(--map-nacional)",
+  "Nacional/Ações": "var(--map-acoes)",
+  "Nacional/Renda Fixa": "var(--map-renda-fixa)",
+  "Nacional/Fundos Imobiliários": "var(--map-fii)",
+  "Nacional/Liquido": "var(--map-liquido)",
 };
 
 function colorFor(path: string[]) {
-  return CLASS_COLORS[path.join("/")] ?? "#efe6d5";
+  return CLASS_COLORS[path.join("/")] ?? "var(--map-default)";
 }
 
 function currencyFor(path: string[], asset: AssetInput): Currency {

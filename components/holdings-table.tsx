@@ -8,6 +8,10 @@ import {
   formatTarget,
   type MoneyCurrency,
 } from "@/lib/format";
+import { AssetLogo } from "@/components/asset-logo";
+import { AssetNameLink } from "@/components/asset-name-link";
+import type { FundamentalsLink } from "@/components/fundamentals";
+import { isListedCode } from "@/lib/quotes";
 import type { PortfolioNode } from "@/lib/portfolio";
 
 function dash(value: string | null) {
@@ -21,7 +25,7 @@ function ChevronIcon({ open }: { open: boolean }) {
     <svg
       viewBox="0 0 24 24"
       aria-hidden
-      className={`size-3 shrink-0 text-[#667866] transition-transform ${open ? "rotate-90" : ""}`}
+      className={`size-3 shrink-0 text-soft transition-transform ${open ? "rotate-90" : ""}`}
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -38,7 +42,7 @@ function WalletIcon() {
     <svg
       viewBox="0 0 24 24"
       aria-hidden
-      className="size-3.5 shrink-0 text-[#3e5744]"
+      className="size-3.5 shrink-0 text-accent"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.75"
@@ -59,6 +63,7 @@ function HoldingRows({
   showValues,
   collapsed,
   onToggle,
+  fundamentals,
 }: {
   nodes: PortfolioNode[];
   currency: MoneyCurrency;
@@ -66,6 +71,7 @@ function HoldingRows({
   showValues: boolean;
   collapsed: ReadonlySet<string>;
   onToggle: (id: string) => void;
+  fundamentals?: FundamentalsLink;
 }) {
   return nodes.map((node) => (
     <HoldingRow
@@ -76,6 +82,7 @@ function HoldingRows({
       showValues={showValues}
       collapsed={collapsed}
       onToggle={onToggle}
+      fundamentals={fundamentals}
     />
   ));
 }
@@ -87,6 +94,7 @@ function HoldingRow({
   showValues,
   collapsed,
   onToggle,
+  fundamentals,
 }: {
   node: PortfolioNode;
   currency: MoneyCurrency;
@@ -94,12 +102,13 @@ function HoldingRow({
   showValues: boolean;
   collapsed: ReadonlySet<string>;
   onToggle: (id: string) => void;
+  fundamentals?: FundamentalsLink;
 }) {
   const isAsset = node.kind === "asset";
   const open = !collapsed.has(node.id);
   return (
     <>
-      <tr className="border-b border-[#d9ded2]">
+      <tr className="border-b border-line">
         <th
           scope="row"
           className="overflow-hidden py-2 pr-2 text-left font-sans font-normal whitespace-nowrap"
@@ -107,15 +116,21 @@ function HoldingRow({
         >
           {isAsset ? (
             <span className="flex min-w-0 items-center gap-1.5">
-              <span
-                aria-hidden
-                className="w-3 shrink-0 text-center text-[11px] text-[#667866]"
-              >
-                •
-              </span>
-              <span className="truncate text-[11px] font-normal text-[#293b2e]">
-                {node.name}
-              </span>
+              {isListedCode(node.name) ? (
+                <AssetLogo code={node.name} size={16} />
+              ) : (
+                <span
+                  aria-hidden
+                  className="w-4 shrink-0 text-center text-[11px] text-soft"
+                >
+                  •
+                </span>
+              )}
+              <AssetNameLink
+                name={node.name}
+                fundamentals={fundamentals}
+                className="text-[11px] text-ink"
+              />
             </span>
           ) : (
             <button
@@ -126,48 +141,48 @@ function HoldingRow({
             >
               <ChevronIcon open={open} />
               <WalletIcon />
-              <span className="truncate text-[11px] font-semibold text-[#293b2e]">
+              <span className="truncate text-[11px] font-semibold text-ink">
                 {node.name}
               </span>
             </button>
           )}
         </th>
-        <td className="px-1 py-2 text-right font-mono text-[10px] whitespace-nowrap text-[#788273]">
+        <td className="px-1 py-2 text-right font-mono text-[10px] whitespace-nowrap text-muted">
           {!showValues && node.quantity != null
             ? HIDDEN_VALUE
             : node.quantity == null
               ? "—"
               : formatQuantity(node.quantity)}
         </td>
-        <td className="px-1 py-2 text-right font-mono text-[10px] whitespace-nowrap text-[#788273]">
+        <td className="px-1 py-2 text-right font-mono text-[10px] whitespace-nowrap text-muted">
           {!showValues && node.quote != null
             ? HIDDEN_VALUE
             : node.quote == null || node.currency == null
               ? "—"
               : formatInCurrency(node.quote, node.currency, currency, usdBrlRate)}
         </td>
-        <td className="px-1 py-2 text-right font-mono text-[10px] whitespace-nowrap text-[#788273]">
+        <td className="px-1 py-2 text-right font-mono text-[10px] whitespace-nowrap text-muted">
           {!showValues && node.holdingValue != null
             ? HIDDEN_VALUE
             : node.holdingValue == null || node.currency == null
               ? "—"
               : formatInCurrency(node.holdingValue, node.currency, currency, usdBrlRate)}
         </td>
-        <td className="px-1 py-2 text-right font-mono text-[10px] whitespace-nowrap text-[#5c6a5b]">
+        <td className="px-1 py-2 text-right font-mono text-[10px] whitespace-nowrap text-soft">
           {dash(
             node.holdingClassPercentage == null
               ? null
               : formatPercent(node.holdingClassPercentage),
           )}
         </td>
-        <td className="px-1 py-2 text-right font-mono text-[10px] whitespace-nowrap text-[#293b2e]">
+        <td className="px-1 py-2 text-right font-mono text-[10px] whitespace-nowrap text-ink">
           {dash(
             node.holdingGlobalPercentage == null
               ? null
               : formatPercent(node.holdingGlobalPercentage),
           )}
         </td>
-        <td className="py-2 pl-1 text-right font-mono text-[10px] whitespace-nowrap text-[#657563]">
+        <td className="py-2 pl-1 text-right font-mono text-[10px] whitespace-nowrap text-soft">
           {node.targetPercentage == null ? "—" : formatTarget(node.targetPercentage)}
         </td>
       </tr>
@@ -179,6 +194,7 @@ function HoldingRow({
           showValues={showValues}
           collapsed={collapsed}
           onToggle={onToggle}
+          fundamentals={fundamentals}
         />
       ) : null}
     </>
@@ -192,6 +208,7 @@ export function HoldingsTable({
   currency,
   showValues,
   assetCount,
+  fundamentals,
 }: {
   nodes: PortfolioNode[];
   totalBrl: number;
@@ -199,6 +216,7 @@ export function HoldingsTable({
   currency: MoneyCurrency;
   showValues: boolean;
   assetCount: number;
+  fundamentals?: FundamentalsLink;
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
 
@@ -214,10 +232,10 @@ export function HoldingsTable({
   return (
     <section>
       <div className="flex flex-col gap-1 pb-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
-        <h2 className="font-serif text-[23px] leading-none text-[#29332d]">
+        <h2 className="font-serif text-[23px] leading-none text-ink">
           Estrutura da carteira
         </h2>
-        <p className="font-mono text-[10px] text-[#7a8378]">
+        <p className="font-mono text-[10px] text-muted">
           {assetCount} ativos
         </p>
       </div>
@@ -233,7 +251,7 @@ export function HoldingsTable({
             <col className="w-[8%]" />
           </colgroup>
           <thead>
-            <tr className="border-b border-[#d9ded2] text-[9px] tracking-[0.04em] text-[#7a8378]">
+            <tr className="border-b border-line text-[9px] tracking-[0.04em] text-muted">
               <th scope="col" className="py-2 pr-2 text-left font-sans font-normal">
                 CLASSE / ATIVO
               </th>
@@ -265,28 +283,29 @@ export function HoldingsTable({
               showValues={showValues}
               collapsed={collapsed}
               onToggle={toggle}
+              fundamentals={fundamentals}
             />
           </tbody>
           <tfoot>
             <tr>
               <th
                 scope="row"
-                className="py-3.5 pr-3 text-left font-sans text-[12px] font-semibold text-[#29332d]"
+                className="py-3.5 pr-3 text-left font-sans text-[12px] font-semibold text-ink"
               >
                 Valor atual total
               </th>
               <td />
               <td />
-              <td className="px-1 py-3.5 text-right font-mono text-[12px] text-[#788273]">
+              <td className="px-1 py-3.5 text-right font-mono text-[12px] text-muted">
                 {showValues
                   ? formatInCurrency(totalBrl, "BRL", currency, usdBrlRate)
                   : HIDDEN_VALUE}
               </td>
               <td />
-              <td className="px-1 py-3.5 text-right font-mono text-[12px] text-[#29332d]">
+              <td className="px-1 py-3.5 text-right font-mono text-[12px] text-ink">
                 100%
               </td>
-              <td className="py-3.5 pl-1 text-right font-mono text-[10px] text-[#657563]">
+              <td className="py-3.5 pl-1 text-right font-mono text-[10px] text-soft">
                 100%
               </td>
             </tr>

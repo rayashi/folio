@@ -2,8 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { AllocationMap } from "@/components/allocation-map";
+import {
+  FundamentalsView,
+  fundamentalAssets,
+  type FundamentalsLink,
+} from "@/components/fundamentals";
 import { HoldingsTable } from "@/components/holdings-table";
 import { TargetEditor } from "@/components/target-editor";
+import { ThemeSwitch } from "@/components/theme-switch";
+import { usePastPrices, Watchlist } from "@/components/watchlist";
 import { formatBrl, formatRate, formatUsd, type MoneyCurrency } from "@/lib/format";
 import { buildPortfolio, type AllocationInput } from "@/lib/portfolio";
 
@@ -16,13 +23,17 @@ const NAV = [
 export function AllocationDashboard({
   allocation,
   initialUsdBrlRate,
+  initialUsdBrlChange,
   initialQuotes,
+  initialChanges,
   initialError = null,
   pending = false,
 }: {
   allocation: AllocationInput;
   initialUsdBrlRate: number | null;
+  initialUsdBrlChange: number | null;
   initialQuotes: Record<string, number>;
+  initialChanges: Record<string, number>;
   initialError?: string | null;
   pending?: boolean;
 }) {
@@ -30,6 +41,8 @@ export function AllocationDashboard({
   const [savedAllocation, setSavedAllocation] = useState(allocation);
   const [quotes, setQuotes] = useState(initialQuotes);
   const [usdBrlRate, setUsdBrlRate] = useState(initialUsdBrlRate ?? 0);
+  const [changes, setChanges] = useState(initialChanges);
+  const [usdBrlChange, setUsdBrlChange] = useState(initialUsdBrlChange);
   const portfolio = useMemo(
     () => buildPortfolio(allocationDraft, usdBrlRate, quotes),
     [allocationDraft, usdBrlRate, quotes],
@@ -39,6 +52,21 @@ export function AllocationDashboard({
   const [currency, setCurrency] = useState<MoneyCurrency>("BRL");
   const [view, setView] = useState<ViewMode>("map");
   const [showValues, setShowValues] = useState(true);
+  const { prices: pastPrices, loading: loadingPast } = usePastPrices(
+    view === "watchlist",
+  );
+  const [fundamentalsTicker, setFundamentalsTicker] = useState<string | null>(null);
+  const fundamentalsLink = useMemo<FundamentalsLink>(
+    () => ({
+      tickers: new Set(fundamentalAssets(portfolio.nodes).map((asset) => asset.name)),
+      open: (ticker) => {
+        setFundamentalsTicker(ticker);
+        setView("fundamentals");
+        window.scrollTo({ top: 0 });
+      },
+    }),
+    [portfolio.nodes],
+  );
 
   async function refresh() {
     setRefreshing(true);
@@ -47,14 +75,18 @@ export function AllocationDashboard({
       const response = await fetch("/api/quotes", { cache: "no-store" });
       const body = (await response.json()) as {
         quotes?: Record<string, number>;
+        changes?: Record<string, number>;
         usdBrlRate?: number;
+        usdBrlChange?: number | null;
         error?: string;
       };
       if (!response.ok || !body.quotes || typeof body.usdBrlRate !== "number") {
         throw new Error(body.error ?? "Não foi possível atualizar as cotações.");
       }
       setQuotes(body.quotes);
+      setChanges(body.changes ?? {});
       setUsdBrlRate(body.usdBrlRate);
+      setUsdBrlChange(body.usdBrlChange ?? null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Falha ao atualizar.");
     } finally {
@@ -63,10 +95,10 @@ export function AllocationDashboard({
   }
 
   return (
-    <div className="min-h-full bg-[#f7f5ef] text-[#292c27]">
-      <header className="border-b border-[#dcddd3]">
-        <div className="mx-auto flex h-[76px] w-full max-w-[1680px] items-center gap-[54px] px-6 md:px-16">
-          <p className="font-serif text-[24px] tracking-[-0.8px] text-[#292c27]">
+    <div className="min-h-full bg-page text-fg">
+      <header className="border-b border-line">
+        <div className="mx-auto flex h-[60px] w-full max-w-[1680px] items-center gap-[40px] px-6 md:px-16">
+          <p className="font-serif text-[24px] tracking-[-0.8px] text-fg">
             folio
           </p>
           <nav aria-label="Workspace" className="flex h-full gap-[30px]">
@@ -76,27 +108,28 @@ export function AllocationDashboard({
                 aria-current={item.current ? "page" : undefined}
                 className={`relative flex h-full items-center text-[13px] ${
                   item.current
-                    ? "font-semibold text-[#3e5744]"
-                    : "text-[#74766c]"
+                    ? "font-semibold text-accent"
+                    : "text-muted"
                 }`}
               >
                 {item.label}
                 {item.current ? (
-                  <span className="absolute inset-x-0 bottom-0 h-[3px] bg-[#3e5744]" />
+                  <span className="absolute inset-x-0 bottom-0 h-[3px] bg-accent" />
                 ) : null}
               </span>
             ))}
           </nav>
+          <ThemeSwitch />
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-[1680px] px-6 pt-7 pb-6 md:px-16">
-        <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-          <h1 className="font-serif text-[34px] tracking-[-1.2px] text-[#292c27] md:text-[40px] md:tracking-[-1.4px]">
+      <div className="mx-auto w-full max-w-[1680px] px-6 pt-4 pb-4 md:px-16">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <h1 className="font-serif text-[28px] tracking-[-1px] text-fg md:text-[32px] md:tracking-[-1.1px]">
             Asset Allocation
           </h1>
-          <div className="flex flex-col items-start gap-3 lg:items-end">
-            <p className="font-sans text-[10px] font-medium tracking-[1.1px] text-[#74766c]">
+          <div className="flex flex-col items-start gap-2 lg:items-end">
+            <p className="font-sans text-[9px] font-medium tracking-[1px] text-muted">
               TOTALIZADORES
             </p>
             <div className="flex flex-wrap gap-x-5 gap-y-4">
@@ -123,15 +156,15 @@ export function AllocationDashboard({
         </div>
       </div>
 
-      <div className="border-y border-[#dcddd3]">
+      <div className="border-y border-line">
         <div className="mx-auto flex min-h-[58px] w-full max-w-[1680px] flex-wrap items-center justify-between gap-3 px-6 py-3 md:px-16">
-          <p className="text-[12px] text-[#74766c]">
+          <p className="text-[12px] text-muted">
             {portfolio.classCount} classes principais · {portfolio.assetCount}{" "}
             ativos
           </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {error ? (
-              <p className="text-[12px] text-[#8a4b3c]">{error}</p>
+              <p className="text-[12px] text-negative">{error}</p>
             ) : null}
             <SegmentedSwitch
               label="Visualização"
@@ -146,10 +179,10 @@ export function AllocationDashboard({
               aria-label={showValues ? "Ocultar valores" : "Mostrar valores"}
               title={showValues ? "Ocultar valores" : "Mostrar valores"}
               onClick={() => setShowValues((current) => !current)}
-              className={`inline-flex size-[30px] items-center justify-center rounded-full border border-[#3e5744] transition-colors ${
+              className={`inline-flex size-[30px] items-center justify-center rounded-full border border-accent transition-colors ${
                 showValues
-                  ? "text-[#3e5744] hover:bg-[#3e5744] hover:text-[#f7f5ef]"
-                  : "bg-[#3e5744] text-[#f7f5ef]"
+                  ? "text-accent hover:bg-accent hover:text-accent-fg"
+                  : "bg-accent text-accent-fg"
               }`}
             >
               {showValues ? <EyeIcon /> : <EyeOffIcon />}
@@ -158,11 +191,11 @@ export function AllocationDashboard({
               type="button"
               onClick={() => void refresh()}
               disabled={refreshing}
-              className="inline-flex items-center rounded-full border border-[#3e5744] px-3 py-2 text-[12px] leading-none text-[#3e5744] transition-colors hover:bg-[#3e5744] hover:text-[#f7f5ef] disabled:cursor-wait disabled:opacity-50"
+              className="inline-flex items-center rounded-full border border-accent px-3 py-2 text-[12px] leading-none text-accent transition-colors hover:bg-accent hover:text-accent-fg disabled:cursor-wait disabled:opacity-50"
             >
               {refreshing ? "Atualizando" : "Atualizar"}
             </button>
-            <p className="font-mono text-[10px] text-[#6b756d]">
+            <p className="font-mono text-[10px] text-muted">
               1 USD ={" "}
               {portfolio.usdBrlRate > 0
                 ? `R$ ${formatRate(portfolio.usdBrlRate)}`
@@ -176,10 +209,10 @@ export function AllocationDashboard({
         {view === "map" ? (
           <section className="min-w-0">
             <div className="flex flex-col gap-1 pb-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-              <h2 className="font-serif text-[23px] leading-none text-[#29332d]">
+              <h2 className="font-serif text-[23px] leading-none text-ink">
                 Mapa por valor atual
               </h2>
-              <p className="font-mono text-[10px] text-[#6b756d]">
+              <p className="font-mono text-[10px] text-muted">
                 ÁREA ≈ VALOR ATUAL · CLASSES PEQUENAS AMPLIADAS
               </p>
             </div>
@@ -188,6 +221,7 @@ export function AllocationDashboard({
               currency={currency}
               usdBrlRate={portfolio.usdBrlRate}
               showValues={showValues}
+              fundamentals={fundamentalsLink}
             />
           </section>
         ) : view === "table" ? (
@@ -198,13 +232,32 @@ export function AllocationDashboard({
             currency={currency}
             showValues={showValues}
             assetCount={portfolio.assetCount}
+            fundamentals={fundamentalsLink}
+          />
+        ) : view === "watchlist" ? (
+          <Watchlist
+            nodes={portfolio.nodes}
+            changes={changes}
+            usdBrlRate={portfolio.usdBrlRate}
+            usdBrlChange={usdBrlChange}
+            fundamentals={fundamentalsLink}
+            past={pastPrices}
+            loadingPast={loadingPast}
+          />
+        ) : view === "fundamentals" ? (
+          <FundamentalsView
+            nodes={portfolio.nodes}
+            selected={fundamentalsTicker}
+            onSelect={setFundamentalsTicker}
           />
         ) : (
           <TargetEditor
             allocation={allocationDraft}
             savedAllocation={savedAllocation}
+            nodes={portfolio.nodes}
             onChange={setAllocationDraft}
             onSaved={setSavedAllocation}
+            fundamentals={fundamentalsLink}
           />
         )}
       </main>
@@ -214,12 +267,14 @@ export function AllocationDashboard({
 
 const HIDDEN_VALUE = "••••";
 
-type ViewMode = "map" | "table" | "targets";
+type ViewMode = "map" | "table" | "targets" | "watchlist" | "fundamentals";
 
 const VIEW_OPTIONS = [
   { value: "map", label: "Mapa" },
   { value: "table", label: "Tabela" },
   { value: "targets", label: "Metas" },
+  { value: "watchlist", label: "Watchlist" },
+  { value: "fundamentals", label: "Fundamentals" },
 ] as const;
 
 function SegmentedSwitch<T extends string>({
@@ -237,7 +292,7 @@ function SegmentedSwitch<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex items-center rounded-full border border-[#3e5744] p-1"
+      className="inline-flex items-center rounded-full border border-accent p-1"
     >
       {options.map((option) => {
         const selected = value === option.value;
@@ -250,8 +305,8 @@ function SegmentedSwitch<T extends string>({
             onClick={() => onChange(option.value)}
             className={`inline-flex items-center rounded-full px-3 py-1 text-[12px] leading-none transition-colors ${
               selected
-                ? "bg-[#3e5744] text-[#f7f5ef]"
-                : "text-[#3e5744] hover:bg-[#ebefe5]"
+                ? "bg-accent text-accent-fg"
+                : "text-accent hover:bg-accent-soft"
             }`}
           >
             {option.label}
@@ -338,14 +393,14 @@ function Total({
         <img
           src={flag}
           alt=""
-          className="h-4 w-6 rounded-[2px] object-cover shadow-[0_0_0_1px_rgba(41,44,39,0.15)]"
+          className="h-4 w-6 rounded-[2px] object-cover shadow-[0_0_0_1px_var(--flag-ring)]"
         />
         <span className="sr-only">{flagLabel}</span>
-        <span className="font-serif text-[28px] tracking-[-1px] text-[#292c27] sm:text-[40px] sm:tracking-[-1.4px]">
+        <span className="font-serif text-[18px] tracking-[-0.3px] text-fg sm:text-[20px] sm:tracking-[-0.4px]">
           {value}
         </span>
       </div>
-      <span className="font-mono text-[11px] text-[#74766c]">{caption}</span>
+      <span className="font-mono text-[11px] text-muted">{caption}</span>
     </div>
   );
 }

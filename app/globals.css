@@ -1,19 +1,159 @@
 @import "tailwindcss";
 
+/*
+ * Theme tokens. Components use the semantic utilities declared in `@theme`
+ * below (bg-surface, text-muted, border-line, ...). The active palette is
+ * picked by `data-theme` on <html>, set before first paint by the inline
+ * script in app/layout.tsx and changed at runtime by components/theme-switch.
+ */
 :root {
-  --background: #f7f5ef;
-  --foreground: #292c27;
+  color-scheme: light;
+
+  --page: #f7f5ef;
+  --surface: #fbfaf6;
+  --surface-sub: #f8f6ef;
+  --surface-alt: #f1efe6;
+  --surface-hover: #f5f3ea;
+  --surface-active: #e9e6db;
+  --track: #e7e4da;
+
+  --line: #dcddd3;
+  --line-soft: #ece9df;
+  --line-strong: #c4c7b9;
+
+  --fg: #292c27;
+  --ink: #29332d;
+  --muted: #74766c;
+  --soft: #667866;
+
+  --accent: #3e5744;
+  --accent-fg: #f7f5ef;
+  --accent-hover: #2f4435;
+  --accent-soft: #ebefe5;
+  --bar: #9db3a0;
+
+  --negative: #8a4b3c;
+  --negative-soft: #f3e1da;
+  --positive-soft: #e4ebe0;
+  --over: #a0652f;
+  --under: #3b6a8f;
+  --up: #178a5f;
+  --down: #d23a50;
+
+  --loss: #a85a48;
+  --debt: #c28a3a;
+  --tooltip-bg: #29332d;
+  --tooltip-fg: #f7f5ef;
+
+  --flag-ring: rgba(41, 44, 39, 0.15);
+  --header-tint: rgba(41, 59, 46, 0.05);
+
+  --map-default: #efe6d5;
+  --map-internacional: #ebefe5;
+  --map-stocks: #dde8e9;
+  --map-stocks-etfs: #ccdee8;
+  --map-stocks-picking: #d7d2e7;
+  --map-reits-group: #e2ead2;
+  --map-reits-etfs: #d7e3be;
+  --map-reits: #c9dccb;
+  --map-nacional: #efe6d5;
+  --map-acoes: #e8d8b8;
+  --map-renda-fixa: #cadde2;
+  --map-fii: #ecddad;
+  --map-liquido: #e4d4d1;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --page: #111512;
+  --surface: #181d19;
+  --surface-sub: #1b201c;
+  --surface-alt: #1f2520;
+  --surface-hover: #232a24;
+  --surface-active: #2b332d;
+  --track: #2b332d;
+
+  --line: #2b322d;
+  --line-soft: #232a25;
+  --line-strong: #3d463f;
+
+  --fg: #e6e8e0;
+  --ink: #e0e6dc;
+  --muted: #9aa296;
+  --soft: #a6b4a7;
+
+  --accent: #8ab596;
+  --accent-fg: #101411;
+  --accent-hover: #a2c8ad;
+  --accent-soft: #223028;
+  --bar: #4d6a56;
+
+  --negative: #e49d8b;
+  --negative-soft: #3a2621;
+  --positive-soft: #22312a;
+  --over: #d79d63;
+  --under: #7ab0dd;
+  --up: #2ebd85;
+  --down: #f6465d;
+
+  --loss: #d98a75;
+  --debt: #dcab5c;
+  --tooltip-bg: #2f3832;
+  --tooltip-fg: #eef1ea;
+
+  --flag-ring: rgba(255, 255, 255, 0.2);
+  --header-tint: rgba(255, 255, 255, 0.04);
+
+  --map-default: #332c20;
+  --map-internacional: #222c25;
+  --map-stocks: #1f2b2e;
+  --map-stocks-etfs: #1d2f3a;
+  --map-stocks-picking: #2a2740;
+  --map-reits-group: #2a3320;
+  --map-reits-etfs: #303d1f;
+  --map-reits: #1f3326;
+  --map-nacional: #332c20;
+  --map-acoes: #3a301a;
+  --map-renda-fixa: #1d3036;
+  --map-fii: #3b3318;
+  --map-liquido: #382725;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-sub: var(--surface-sub);
+  --color-surface-alt: var(--surface-alt);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-active: var(--surface-active);
+  --color-track: var(--track);
+
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-line-strong: var(--line-strong);
+
+  --color-fg: var(--fg);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-soft: var(--soft);
+
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-bar: var(--bar);
+
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-positive-soft: var(--positive-soft);
+
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-lora), ui-serif, georgia, serif;
   --font-mono: var(--font-plex), ui-monospace, monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--page);
+  color: var(--fg);
 }

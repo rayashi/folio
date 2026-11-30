@@ -1,41 +1,57 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { formatTarget } from "@/lib/format";
-import type { AllocationInput } from "@/lib/portfolio";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AssetLogo } from "@/components/asset-logo";
+import { AssetNameLink } from "@/components/asset-name-link";
+import type { FundamentalsLink } from "@/components/fundamentals";
+import { formatAmount, formatPercent, formatTarget } from "@/lib/format";
+import type { AllocationInput, PortfolioNode } from "@/lib/portfolio";
+import { isListedCode } from "@/lib/quotes";
 import {
+  countIncomplete,
+  expandableIds,
   setTargetPercentage,
-  targetGroups,
-  type TargetChild,
-  type TargetGroup,
+  targetTree,
+  type TargetRow,
 } from "@/lib/targets";
+
+const INDENT = 18;
 
 export function TargetEditor({
   allocation,
   savedAllocation,
+  nodes,
   onChange,
   onSaved,
+  fundamentals,
 }: {
   allocation: AllocationInput;
   savedAllocation: AllocationInput;
+  /** Portfolio built from `allocation`, for the current share of each row. */
+  nodes: PortfolioNode[];
   onChange: (allocation: AllocationInput) => void;
   onSaved: (allocation: AllocationInput) => void;
+  fundamentals?: FundamentalsLink;
 }) {
-  const groups = targetGroups(allocation);
-  const incomplete = groups.filter((group) => !group.full);
+  const tree = useMemo(() => targetTree(allocation, nodes), [allocation, nodes]);
+  const incomplete = countIncomplete(tree);
   const dirty = JSON.stringify(allocation) !== JSON.stringify(savedAllocation);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function commit(group: TargetGroup, child: TargetChild, targetPercentage: number | null) {
+  function toggle(id: string) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function commit(row: TargetRow, targetPercentage: number | null) {
     onChange(
-      setTargetPercentage(
-        allocation,
-        group.indexPath,
-        child.index,
-        child.kind,
-        targetPercentage,
-      ),
+      setTargetPercentage(allocation, row.groupPath, row.index, row.kind, targetPercentage),
     );
   }
 
@@ -59,86 +75,307 @@ export function TargetEditor({
   }
 
   return (
-    <section className="mx-auto flex w-full max-w-[46rem] flex-col gap-4">
+    <section className="flex w-full flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-1">
-          <h2 className="font-serif text-[23px] leading-none text-[#29332d]">Metas</h2>
-          <p className={`font-mono text-[10px] ${incomplete.length === 0 ? "text-[#3e5744]" : "text-[#8a4b3c]"}`}>
-            {incomplete.length === 0
+          <h2 className="font-serif text-[23px] leading-none text-ink">Metas</h2>
+          <p
+            className={`font-mono text-[10px] ${incomplete === 0 ? "text-accent" : "text-negative"}`}
+          >
+            {incomplete === 0
               ? "Todas as classes fecham em 100%."
-              : `${incomplete.length} ${incomplete.length === 1 ? "classe ainda não fecha" : "classes ainda não fecham"} em 100%.`}
+              : `${incomplete} ${incomplete === 1 ? "grupo ainda não fecha" : "grupos ainda não fecham"} em 100%.`}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          {error ? <p className="text-[12px] text-[#8a4b3c]">{error}</p> : null}
-          <button
-            type="button"
-            onClick={() => void save()}
-            disabled={!dirty || saving}
-            className="inline-flex h-8 items-center rounded-full border border-[#3e5744] px-3 text-[12px] text-[#3e5744] transition-colors hover:bg-[#3e5744] hover:text-[#f7f5ef] disabled:cursor-default disabled:opacity-40"
-          >
+        <div className="flex flex-wrap items-center gap-2">
+          {error ? <p className="text-[12px] text-negative">{error}</p> : null}
+          <PillButton onClick={() => setCollapsed(new Set())}>Expandir tudo</PillButton>
+          <PillButton onClick={() => setCollapsed(new Set(expandableIds(tree.rows)))}>
+            Recolher tudo
+          </PillButton>
+          <PillButton onClick={() => onChange(savedAllocation)} disabled={!dirty || saving}>
+            Desfazer
+          </PillButton>
+          <PillButton onClick={() => void save()} disabled={!dirty || saving} primary>
             {saving ? "Salvando" : "Salvar"}
-          </button>
+          </PillButton>
         </div>
       </div>
-      {groups.map((group) => (
-        <TargetGroupCard
-          key={group.indexPath.join(".") || "root"}
-          group={group}
-          onCommit={commit}
-        />
-      ))}
+
+      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+        <table className="w-full min-w-[46rem] table-fixed border-collapse">
+          <colgroup>
+            <col className="w-[36%]" />
+            <col className="w-[15%]" />
+            <col className="w-[11%]" />
+            <col className="w-[11%]" />
+            <col className="w-[11%]" />
+            <col className="w-[16%]" />
+          </colgroup>
+          <thead>
+            <tr className="border-b border-line text-[9px] tracking-[0.04em] text-muted">
+              <th scope="col" className="py-2.5 pl-3 text-left font-sans font-normal">
+                CLASSE / ATIVO
+              </th>
+              <th scope="col" className="px-2 py-2.5 text-right font-mono font-normal">
+                META · NA CLASSE
+              </th>
+              <th scope="col" className="px-2 py-2.5 text-right font-mono font-normal">
+                META · GLOBAL
+              </th>
+              <th scope="col" className="px-2 py-2.5 text-right font-mono font-normal">
+                ATUAL · NA CLASSE
+              </th>
+              <th scope="col" className="px-2 py-2.5 text-right font-mono font-normal">
+                DESVIO
+              </th>
+              <th scope="col" className="py-2.5 pr-3 pl-2 text-left font-mono font-normal">
+                ATUAL × META
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b border-line bg-surface-alt">
+              <th scope="row" className="py-2 pl-3 text-left font-sans font-normal">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <WalletIcon />
+                  <span className="truncate text-[12px] font-semibold text-ink">
+                    Carteira
+                  </span>
+                  <SumBadge total={tree.total} full={tree.full} />
+                </span>
+              </th>
+              <td colSpan={5} />
+            </tr>
+            <TreeRows
+              rows={tree.rows}
+              collapsed={collapsed}
+              onToggle={toggle}
+              onCommit={commit}
+              fundamentals={fundamentals}
+            />
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
 
-function TargetGroupCard({
-  group,
+function TreeRows({
+  rows,
+  collapsed,
+  onToggle,
   onCommit,
+  fundamentals,
 }: {
-  group: TargetGroup;
-  onCommit: (group: TargetGroup, child: TargetChild, targetPercentage: number | null) => void;
+  rows: TargetRow[];
+  collapsed: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+  onCommit: (row: TargetRow, targetPercentage: number | null) => void;
+  fundamentals?: FundamentalsLink;
 }) {
-  const gap = Math.round((100 - group.total) * 100) / 100;
-  return (
-    <article
-      className="rounded-xl border border-[#dcddd3] bg-[#fbfaf6] px-4 py-3"
-      style={{ marginLeft: group.depth * 16 }}
-    >
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-sans text-[13px] font-semibold text-[#293b2e]">{group.title}</h3>
-        <p className={`shrink-0 font-mono text-[11px] ${group.full ? "text-[#3e5744]" : "text-[#8a4b3c]"}`}>
-          {formatTarget(group.total)}
-          {group.full ? " · completa" : gap > 0 ? ` · faltam ${formatTarget(gap)}` : ` · excede ${formatTarget(-gap)}`}
-        </p>
-      </div>
-      <div className="mt-2 h-1 overflow-hidden rounded-full bg-[#e7e4da]">
-        <div
-          className={group.full ? "h-full bg-[#3e5744]" : "h-full bg-[#8a4b3c]"}
-          style={{ width: `${Math.min(Math.max(group.total, 0), 100)}%` }}
+  return rows.map((row) => {
+    const expandable = row.children.length > 0;
+    const open = !collapsed.has(row.id);
+    return (
+      <Fragment key={row.id}>
+        <TreeRow
+          row={row}
+          expandable={expandable}
+          open={open}
+          onToggle={onToggle}
+          onCommit={onCommit}
+          fundamentals={fundamentals}
         />
-      </div>
-      <ul className="mt-2">
-        {group.children.map((child) => (
-          <li
-            key={`${child.kind}-${child.index}`}
-            className="flex items-center justify-between gap-3 border-b border-[#ece9df] py-1.5 last:border-b-0"
-          >
-            <span className="flex min-w-0 items-center gap-1.5">
-              {child.kind === "class" ? <WalletIcon /> : <span className="w-3.5 text-center text-[11px] text-[#667866]">•</span>}
-              <span className={`truncate text-[12px] text-[#293b2e] ${child.kind === "class" ? "font-semibold" : ""}`}>
-                {child.label}
-              </span>
+        {expandable && open ? (
+          <TreeRows
+            rows={row.children}
+            collapsed={collapsed}
+            onToggle={onToggle}
+            onCommit={onCommit}
+            fundamentals={fundamentals}
+          />
+        ) : null}
+      </Fragment>
+    );
+  });
+}
+
+function TreeRow({
+  row,
+  expandable,
+  open,
+  onToggle,
+  onCommit,
+  fundamentals,
+}: {
+  row: TargetRow;
+  expandable: boolean;
+  open: boolean;
+  onToggle: (id: string) => void;
+  onCommit: (row: TargetRow, targetPercentage: number | null) => void;
+  fundamentals?: FundamentalsLink;
+}) {
+  const isClass = row.kind === "class";
+  const drift =
+    row.currentClassShare == null || row.targetPercentage == null
+      ? null
+      : Math.round((row.currentClassShare - row.targetPercentage) * 100) / 100;
+
+  return (
+    <tr
+      className={`border-b border-line-soft transition-colors hover:bg-surface-hover ${
+        isClass && row.depth === 0 ? "bg-surface-sub" : ""
+      }`}
+    >
+      <th
+        scope="row"
+        className="py-1.5 pr-2 text-left font-sans font-normal"
+        style={{ paddingLeft: 12 + (row.depth + 1) * INDENT }}
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          {expandable ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={`${open ? "Recolher" : "Expandir"} ${row.label}`}
+              onClick={() => onToggle(row.id)}
+              className="-ml-1 flex size-5 shrink-0 items-center justify-center rounded text-soft hover:bg-surface-active"
+            >
+              <ChevronIcon open={open} />
+            </button>
+          ) : (
+            <span className="size-5 shrink-0" aria-hidden />
+          )}
+          {isClass ? (
+            <WalletIcon />
+          ) : isListedCode(row.label) ? (
+            <AssetLogo code={row.label} size={16} />
+          ) : (
+            <span aria-hidden className="w-4 shrink-0 text-center text-[11px] text-soft">
+              •
             </span>
-            <TargetField
-              label={child.label}
-              value={child.targetPercentage}
-              onCommit={(targetPercentage) => onCommit(group, child, targetPercentage)}
+          )}
+          {isClass ? (
+            <span className="truncate text-[12px] font-semibold text-ink">
+              {row.label}
+            </span>
+          ) : (
+            <AssetNameLink
+              name={row.label}
+              fundamentals={fundamentals}
+              className="text-[12px] text-ink"
             />
-          </li>
-        ))}
-      </ul>
-    </article>
+          )}
+          {row.childrenTotal != null ? (
+            <SumBadge total={row.childrenTotal} full={row.childrenFull} />
+          ) : null}
+        </span>
+      </th>
+      <td className="px-2 py-1 text-right">
+        <TargetField
+          label={row.label}
+          value={row.targetPercentage}
+          onCommit={(targetPercentage) => onCommit(row, targetPercentage)}
+        />
+      </td>
+      <td className="px-2 py-1.5 text-right font-mono text-[11px] whitespace-nowrap text-soft">
+        {row.globalTarget == null ? "—" : formatTarget(row.globalTarget)}
+      </td>
+      <td className="px-2 py-1.5 text-right font-mono text-[11px] whitespace-nowrap text-ink">
+        {row.currentClassShare == null ? "—" : formatPercent(row.currentClassShare)}
+      </td>
+      <td
+        className="px-2 py-1.5 text-right font-mono text-[11px] whitespace-nowrap"
+        style={{ color: driftColor(drift) }}
+      >
+        {drift == null ? "—" : formatDrift(drift)}
+      </td>
+      <td className="py-1.5 pr-3 pl-2">
+        <ShareBar current={row.currentClassShare} target={row.targetPercentage} />
+      </td>
+    </tr>
+  );
+}
+
+function driftColor(drift: number | null) {
+  if (drift == null || Math.abs(drift) < 1) return "var(--muted)";
+  return drift > 0 ? "var(--over)" : "var(--under)";
+}
+
+function formatDrift(drift: number) {
+  if (Math.abs(drift) < 0.005) return "0,00 pp";
+  return `${drift > 0 ? "+" : "−"}${formatAmount(Math.abs(drift))} pp`;
+}
+
+/** Current share as a filled bar, with a tick at the target. Both are 0–100. */
+function ShareBar({ current, target }: { current: number | null; target: number | null }) {
+  const clamp = (value: number) => Math.min(Math.max(value, 0), 100);
+  if (current == null && target == null) return null;
+  return (
+    <div
+      role="img"
+      aria-label={`Atual ${current == null ? "sem valor" : formatPercent(current)}, meta ${target == null ? "sem valor" : formatPercent(target)}`}
+      className="relative h-1.5 w-full rounded-full bg-track"
+    >
+      {current != null ? (
+        <div
+          className="absolute inset-y-0 left-0 rounded-full bg-bar"
+          style={{ width: `${clamp(current)}%` }}
+        />
+      ) : null}
+      {target != null ? (
+        <div
+          className="absolute -top-[3px] -bottom-[3px] w-0.5 -translate-x-1/2 rounded-full bg-ink"
+          style={{ left: `${clamp(target)}%` }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function SumBadge({ total, full }: { total: number; full: boolean }) {
+  const gap = Math.round((100 - total) * 100) / 100;
+  return (
+    <span
+      className={`ml-1 shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] leading-none ${
+        full ? "bg-positive-soft text-accent" : "bg-negative-soft text-negative"
+      }`}
+      title="Soma das metas dos itens deste grupo"
+    >
+      {full
+        ? "100%"
+        : gap > 0
+          ? `faltam ${formatTarget(gap)}`
+          : `excede ${formatTarget(-gap)}`}
+    </span>
+  );
+}
+
+function PillButton({
+  children,
+  onClick,
+  disabled,
+  primary,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  primary?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`inline-flex h-8 items-center rounded-full border border-accent px-3 text-[12px] transition-colors disabled:cursor-default disabled:opacity-40 ${
+        primary
+          ? "bg-accent text-accent-fg enabled:hover:bg-accent-hover"
+          : "text-accent enabled:hover:bg-accent enabled:hover:text-accent-fg"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -167,7 +404,7 @@ function TargetField({
   }
 
   return (
-    <label className="flex items-center gap-1">
+    <label className="inline-flex items-center gap-1">
       <span className="sr-only">Meta de {label}</span>
       <input
         ref={ref}
@@ -186,10 +423,27 @@ function TargetField({
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
         }}
-        className="h-8 w-16 rounded-md border border-[#dcddd3] bg-white px-2 text-right font-mono text-[12px] text-[#293b2e] outline-none focus:border-[#3e5744]"
+        className="h-7 w-16 rounded-md border border-line bg-surface px-2 text-right font-mono text-[12px] text-ink outline-none focus:border-accent"
       />
-      <span className="font-mono text-[11px] text-[#74766c]">%</span>
+      <span className="font-mono text-[11px] text-muted">%</span>
     </label>
+  );
+}
+
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      className={`size-3 transition-transform ${open ? "rotate-90" : ""}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m9 6 6 6-6 6" />
+    </svg>
   );
 }
 
@@ -198,7 +452,7 @@ function WalletIcon() {
     <svg
       viewBox="0 0 24 24"
       aria-hidden
-      className="size-3.5 shrink-0 text-[#3e5744]"
+      className="size-3.5 shrink-0 text-accent"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.75"
